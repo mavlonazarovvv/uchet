@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Учёт посещаемости</title>
+<style>
+:root{--bg:#eef0f3;--card:#fff;--bd:#d3d8df;--tx:#161b22;--mu:#5a6573;--ac:#1f3a5f;--ok:#1b7a4d;--no:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#10151c;--card:#19212b;--bd:#2b3644;--tx:#e8edf3;--mu:#97a3b3;--ac:#5b8fd6;--ok:#3ecf8e;--no:#f87171}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+.w{max-width:860px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:18px;margin-bottom:14px}
+h1,h3{margin:0 0 10px}h1{font-size:1.4rem}h3{font-size:1rem}.mu{color:var(--mu);font-size:.88rem}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input,select{width:100%;padding:10px 12px;margin:5px 0;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--tx);font:inherit}
+button{font:inherit;font-weight:500;cursor:pointer;border:1px solid var(--ac);border-radius:6px;padding:9px 16px;background:var(--ac);color:#fff}
+.g{background:transparent;color:var(--tx);border-color:var(--bd)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}.tabs a{cursor:pointer;padding:8px 14px;border:1px solid var(--bd);border-radius:6px}.tabs a.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.st{font-size:1.5rem;font-weight:600;margin:4px 0}.in{color:var(--ok)}.out{color:var(--no)}.err{color:var(--no)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mu);font-weight:500;font-size:.85rem}
+.x{overflow-x:auto}.av{width:42px;height:42px;border-radius:50%;object-fit:cover;flex:none;background:var(--bd)}
+.ph{display:inline-flex;align-items:center;justify-content:center;font-weight:600;color:var(--mu)}.who{display:flex;align-items:center;gap:10px}
+.chk{display:flex;gap:8px;margin:8px 0}.chk input{width:auto;margin:3px 0 0}
+</style></head><body><div class="w" id="app"><p class="mu">Загрузка…</p></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,updateDoc,addDoc,collection,query,where,getDocs} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* ВСТАВЬ СВОЙ firebaseConfig из консоли Firebase (Project settings → Your apps) */
+const firebaseConfig={apiKey:"AIzaSyA4o3BuFZSyw9vaPSPnme7y4LGlTZ0OT5U",authDomain:"uchet-a4be6.firebaseapp.com",projectId:"uchet-a4be6",storageBucket:"uchet-a4be6.firebasestorage.app",messagingSenderId:"237700879576",appId:"1:237700879576:web:b1db2d51419503a36cf3ad"};
+
+const TZ='Asia/Dushanbe',OUT_CONFIRM=2,MAX_ACC=50;
+const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nowL=()=>new Date().toLocaleString('sv-SE',{timeZone:TZ}).replace(' ','T');
+const hm=s=>s?s.slice(11,16):'—';
+const fmt=m=>Math.floor(m/60)+' ч '+String(m%60).padStart(2,'0')+' м';
+const mail=l=>l.trim().toLowerCase()+'@uchet.app';
+const hav=(a,b,c,d)=>{const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 12742000*Math.asin(Math.sqrt(x))};
+function mins(v){const a=new Date(v.tIn);let b;
+ if(v.tOut)b=new Date(v.tOut);else if(v.day===nowL().slice(0,10))b=new Date(nowL());else b=new Date(v.lastSeen||v.tIn);
+ return Math.max(0,Math.floor((b-a)/60000))}
+const av=u=>u.photo?`<img class="av" src="${esc(u.photo)}" alt="">`:`<span class="av ph">${esc((u.name||'?')[0])}</span>`;
+const small=f=>new Promise(res=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),k=160/Math.max(im.width,im.height);
+ c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.7))};
+ im.onerror=()=>res(null);im.src=URL.createObjectURL(f)});
+
+let me=null,cfg=null,busy=false,wid=null,iv=null,tick=null;
+
+/* ---------- вход и регистрация ---------- */
+function authView(reg=false,msg=''){
+ app.innerHTML=`<div class="card" style="max-width:420px;margin:40px auto"><h1>Учёт посещаемости</h1>
+ <p class="mu">Приход и уход отмечаются автоматически по геолокации.</p>
+ ${reg?`<input id="ln" placeholder="Фамилия"><input id="fn" placeholder="Имя"><input id="ps" placeholder="Должность или группа">
+ <label class="mu">Фото лица (откроется камера)<input id="ph" type="file" accept="image/*" capture="user"></label>`:''}
+ <input id="lg" placeholder="Логин (латиницей)" autocapitalize="none"><input id="pw" type="password" placeholder="Пароль, от 6 символов">
+ ${reg?`<label class="mu chk"><input type="checkbox" id="cs"><span>Согласен: пока сайт открыт, моё местоположение сверяется с точкой для отметки прихода и ухода. Координаты не сохраняются.</span></label>`:''}
+ <p class="err" id="er">${esc(msg)}</p><button id="go" style="width:100%">${reg?'Зарегистрироваться':'Войти'}</button>
+ <p class="mu" style="text-align:center;margin-top:12px"><a href="#" id="sw">${reg?'Уже есть аккаунт':'Регистрация'}</a></p></div>`;
+ $('#sw').onclick=e=>{e.preventDefault();authView(!reg)};
+ $('#go').onclick=reg?doReg:doLogin;
+}
+async function doLogin(){
+ try{await signInWithEmailAndPassword(auth,mail($('#lg').value),$('#pw').value)}
+ catch(e){$('#er').textContent=e.code==='auth/too-many-requests'?'Слишком много попыток, подождите':'Неверный логин или пароль'}}
+async function doReg(){
+ const g=id=>$('#'+id).value.trim(),er=m=>$('#er').textContent=m,lg=g('lg').toLowerCase(),pw=$('#pw').value,file=$('#ph').files[0];
+ if(!g('ln')||!g('fn')||!g('ps'))return er('Заполните фамилию, имя и должность');
+ if(!file)return er('Сделайте фото лица');
+ if(!/^[a-z0-9._-]{3,30}$/.test(lg))return er('Логин: 3–30 символов, латиница и цифры');
+ if(pw.length<6)return er('Пароль не короче 6 символов');
+ if(!$('#cs').checked)return er('Нужно согласие на проверку местоположения');
+ busy=true;
+ try{
+  const photo=await small(file);if(!photo)throw{code:'photo'};
+  const uid=(await createUserWithEmailAndPassword(auth,mail(lg),pw)).user.uid;
+  if(!(await getDoc(doc(db,'config','main'))).exists())await setDoc(doc(db,'config','main'),{adminUid:uid});  /* первый = админ */
+  await setDoc(doc(db,'users',uid),{name:g('ln')+' '+g('fn'),position:g('ps'),login:lg,photo,createdAt:nowL()});
+  busy=false;boot(auth.currentUser);
+ }catch(e){busy=false;er(e.code==='auth/email-already-in-use'?'Такой логин уже занят':e.code==='photo'?'Фото не прочиталось, попробуйте ещё раз':'Ошибка: '+(e.code||e.message))}}
+
+onAuthStateChanged(auth,u=>{if(!busy)boot(u)});
+async function boot(u){
+ stop();if(!u)return authView();
+ try{
+  cfg=(await getDoc(doc(db,'config','main'))).data()||null;
+  const s=await getDoc(doc(db,'users',u.uid));
+  if(!s.exists()){await signOut(auth);return authView(false,'Профиль не найден')}
+  me={id:u.uid,...s.data()};me.admin=!!cfg&&cfg.adminUid===u.uid;
+  shell();me.admin?adminView('today'):empView();
+ }catch(e){app.innerHTML=`<div class="card"><p class="err">Ошибка загрузки: ${esc(e.code||e.message)}</p><p class="mu">Проверьте правила Firestore и настройки Firebase.</p><button id="lo">Выйти</button></div>`;$('#lo').onclick=()=>signOut(auth)}}
+function shell(){
+ app.innerHTML=`<div class="top"><div class="who">${av(me)}<div><b>${esc(me.name)}</b><br><span class="mu">${me.admin?'администратор':'сотрудник'}</span></div></div><button class="g" id="lo">Выйти</button></div>
+ ${me.admin?`<div class="tabs"><a data-t="today">Сегодня</a><a data-t="report">Отчёт</a><a data-t="office">Точка</a></div>`:''}<div id="main"></div>`;
+ $('#lo').onclick=()=>signOut(auth);
+ document.querySelectorAll('.tabs a').forEach(a=>a.onclick=()=>adminView(a.dataset.t));}
+function stop(){if(wid!=null)navigator.geolocation.clearWatch(wid);clearInterval(iv);clearInterval(tick);wid=iv=tick=null}
+
+/* ---------- сотрудник ---------- */
+const myVisits=async()=>(await getDocs(query(collection(db,'visits'),where('uid','==',me.id)))).docs.map(d=>({id:d.id,...d.data()}));
+async function empView(){
+ $('#main').innerHTML=`<div class="card"><div class="mu">Сегодня, ${nowL().slice(0,10)}</div><div class="st" id="st">Определяем местоположение…</div>
+ <div class="mu" id="ds"></div><p class="mu">Держите эту страницу открытой: отметка работает, пока сайт открыт.</p></div>
+ <div class="card"><h3>Последние дни</h3><div class="x" id="hist"></div></div>`;
+ const today=nowL().slice(0,10);
+ for(const v of await myVisits())if(!v.tOut&&v.day<today)await updateDoc(doc(db,'visits',v.id),{tOut:v.lastSeen||v.tIn});  /* закрыть забытые визиты прошлых дней */
+ await hist();start();}
+async function hist(){
+ const vs=(await myVisits()).sort((a,b)=>b.tIn.localeCompare(a.tIn)).slice(0,40);
+ $('#hist').innerHTML=`<table><tr><th>Дата</th><th>Пришёл</th><th>Ушёл</th><th>Часы</th></tr>${vs.map(v=>`<tr><td>${v.day}</td><td>${hm(v.tIn)}</td><td>${hm(v.tOut)}</td><td>${fmt(mins(v))}</td></tr>`).join('')||'<tr><td colspan="4" class="mu">Записей пока нет</td></tr>'}</table>`}
+
+let outCnt=0,outSince=null,last=0,lastCfg=0,lastW=0,pinging=false,today=null,cur=null,lastV=null;
+function start(){
+ const st=$('#st');
+ if(!navigator.geolocation){st.textContent='Геолокация не поддерживается';return}
+ const bad=()=>{st.textContent='Нет доступа к геолокации. Разрешите её в настройках браузера.';st.className='st out'};
+ wid=navigator.geolocation.watchPosition(p=>{if(Date.now()-last<60000)return;last=Date.now();ping(p)},bad,{enableHighAccuracy:true,maximumAge:10000,timeout:30000});
+ iv=setInterval(()=>{if(Date.now()-last<75000)return;   /* страховка: watchPosition молчит, если стоишь на месте */
+  navigator.geolocation.getCurrentPosition(p=>{last=Date.now();ping(p)},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:20000})},30000);}
+async function ping(p){
+ if(pinging)return;pinging=true;const st=$('#st'),ds=$('#ds');let changed=false;
+ try{
+  if(Date.now()-lastCfg>300000){cfg=(await getDoc(doc(db,'config','main'))).data()||cfg;lastCfg=Date.now()}
+  if(!cfg||cfg.r==null){st.textContent='Точка ещё не задана администратором';st.className='st';return}
+  const dist=hav(p.coords.latitude,p.coords.longitude,cfg.lat,cfg.lng),inside=dist<=cfg.r+Math.min(Math.max(p.coords.accuracy||0,0),MAX_ACC);
+  const ts=nowL(),day=ts.slice(0,10);
+  if(today!==day){today=day;outCnt=0;outSince=null;
+   const vs=(await getDocs(query(collection(db,'visits'),where('uid','==',me.id),where('day','==',day)))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.tIn.localeCompare(b.tIn));
+   lastV=vs[vs.length-1]||null;cur=vs.filter(v=>!v.tOut).pop()||null}
+  if(inside){outCnt=0;outSince=null;
+   if(!cur){const r=await addDoc(collection(db,'visits'),{uid:me.id,name:me.name,day,tIn:ts,tOut:null,lastSeen:ts});   /* каждый заход в зону = новый приход */
+    cur={id:r.id,day,tIn:ts,tOut:null};lastV=cur;lastW=Date.now();changed=true}
+   else if(Date.now()-lastW>110000){await updateDoc(doc(db,'visits',cur.id),{lastSeen:ts});lastW=Date.now()}
+  }else if(cur){outCnt++;outSince=outSince||ts;   /* время ухода = первая отметка вне зоны */
+   if(outCnt>=OUT_CONFIRM){await updateDoc(doc(db,'visits',cur.id),{tOut:outSince});cur.tOut=outSince;lastV=cur;cur=null;outCnt=0;outSince=null;changed=true}}
+  if(cur){st.textContent='На работе с '+hm(cur.tIn);st.className='st in'}
+  else if(lastV){st.textContent='Ушёл в '+hm(lastV.tOut);st.className='st out'}
+  else{st.textContent='Вне зоны';st.className='st out'}
+  ds.textContent='До точки ≈ '+Math.round(dist)+' м';
+  if(changed)hist();
+ }catch(e){ds.textContent='Нет связи с сервером, повтор через минуту'}
+ finally{pinging=false}}
+
+/* ---------- администратор ---------- */
+async function adminView(t){
+ document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===t));
+ clearInterval(tick);const m=$('#main');
+ if(t==='office')return officeView(m);
+ const users=(await getDocs(collection(db,'users'))).docs.map(d=>({id:d.id,...d.data()})).filter(u=>u.id!==cfg.adminUid);
+ const byId=Object.fromEntries(users.map(u=>[u.id,u]));
+ if(t==='today'){
+  const day=nowL().slice(0,10),vis={};
+  (await getDocs(query(collection(db,'visits'),where('day','==',day)))).docs.forEach(d=>{const v=d.data();(vis[v.uid]=vis[v.uid]||[]).push(v)});
+  m.innerHTML=`<div class="card"><h3>Сегодня, ${day}</h3><div class="x"><table><tr><th>Сотрудник</th><th>Статус</th><th>Приходы и уходы</th><th>Всего</th></tr>
+  ${users.sort((a,b)=>a.name.localeCompare(b.name)).map(u=>{const vs=(vis[u.id]||[]).sort((a,b)=>a.tIn.localeCompare(b.tIn));
+   const st=!vs.length?'<span class="out">не пришёл</span>':vs.some(v=>!v.tOut)?'<span class="in">на работе</span>':'ушёл';
+   return `<tr><td><div class="who">${av(u)}<span>${esc(u.name)}<br><span class="mu">${esc(u.position)}</span></span></div></td><td>${st}</td>
+   <td>${vs.map(v=>hm(v.tIn)+' – '+hm(v.tOut)).join('<br>')||'—'}</td><td>${vs.length?fmt(vs.reduce((s,v)=>s+mins(v),0)):'—'}</td></tr>`}).join('')
+   ||'<tr><td colspan="4" class="mu">Сотрудников пока нет. Пусть зарегистрируются по ссылке на сайт.</td></tr>'}</table></div></div>`;
+  tick=setInterval(()=>adminView('today'),60000);return}
+ /* отчёт */
+ const td=nowL().slice(0,10);
+ m.innerHTML=`<div class="card"><h3>Отчёт</h3><div class="row"><label class="mu">С<input type="date" id="f" value="${td.slice(0,8)}01"></label><label class="mu">По<input type="date" id="t" value="${td}"></label></div>
+ <select id="u"><option value="">Все сотрудники</option>${users.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select>
+ <div class="row"><button id="sh">Показать</button><button class="g" id="cv">Скачать CSV</button></div></div><div id="rep"></div>`;
+ let rows=[];
+ const load=async()=>{
+  const f=$('#f').value,t2=$('#t').value,u=$('#u').value;
+  rows=(await getDocs(query(collection(db,'visits'),where('day','>=',f),where('day','<=',t2)))).docs.map(d=>d.data()).filter(v=>byId[v.uid]&&(!u||v.uid===u))
+   .sort((a,b)=>b.tIn.localeCompare(a.tIn));
+  const tot={};rows.forEach(v=>tot[v.name]=(tot[v.name]||0)+mins(v));
+  $('#rep').innerHTML=`<div class="card"><h3>Итого часов</h3>${Object.entries(tot).sort().map(([n,x])=>`<div style="display:flex;justify-content:space-between"><span>${esc(n)}</span><b>${fmt(x)}</b></div>`).join('')||'<span class="mu">Нет данных</span>'}</div>
+  <div class="card x"><table><tr><th>Дата</th><th>Сотрудник</th><th>Пришёл</th><th>Ушёл</th><th>Часы</th></tr>${rows.map(v=>`<tr><td>${v.day}</td><td>${esc(v.name)}</td><td>${hm(v.tIn)}</td><td>${hm(v.tOut)}</td><td>${fmt(mins(v))}</td></tr>`).join('')||'<tr><td colspan="5" class="mu">Нет записей</td></tr>'}</table></div>`};
+ $('#sh').onclick=load;
+ $('#cv').onclick=async()=>{await load();
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"',lines=[['Дата','Сотрудник','Пришёл','Ушёл','Часы'].join(';'),...rows.map(v=>[v.day,q(v.name),hm(v.tIn),v.tOut?hm(v.tOut):'',fmt(mins(v))].join(';'))];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8'}));a.download=`report_${$('#f').value}_${$('#t').value}.csv`;a.click()};
+ load();}
+function officeView(m){
+ m.innerHTML=`<div class="card"><h3>Точка отметки</h3><p class="mu" id="sv">${cfg&&cfg.r!=null?'Сохранено · радиус '+cfg.r+' м':'Точка ещё не задана'}</p>
+ <div class="row"><input id="la" placeholder="Широта" inputmode="decimal" value="${cfg&&cfg.lat!=null?cfg.lat:''}"><input id="ln2" placeholder="Долгота" inputmode="decimal" value="${cfg&&cfg.lng!=null?cfg.lng:''}"></div>
+ <input id="rr" placeholder="Радиус, м" inputmode="numeric" value="${cfg&&cfg.r!=null?cfg.r:150}">
+ <div class="row" style="margin-top:6px"><button class="g" id="my">📍 Моё место</button><button id="sv2">Сохранить</button></div>
+ <p class="mu">Встаньте в нужном месте, нажмите «Моё место», затем «Сохранить». Радиус 100–200 м подходит для большинства зданий.</p></div>`;
+ $('#my').onclick=()=>navigator.geolocation.getCurrentPosition(p=>{$('#la').value=p.coords.latitude.toFixed(6);$('#ln2').value=p.coords.longitude.toFixed(6)},
+  ()=>alert('Нет доступа к геолокации. Разрешите её в настройках браузера.'),{enableHighAccuracy:true,timeout:15000});
+ $('#sv2').onclick=async()=>{
+  const lat=parseFloat($('#la').value.replace(',','.')),lng=parseFloat($('#ln2').value.replace(',','.')),r=parseFloat($('#rr').value);
+  if(!(lat>=-90&&lat<=90&&lng>=-180&&lng<=180&&r>0))return $('#sv').textContent='Ошибка: проверьте координаты и радиус';
+  await updateDoc(doc(db,'config','main'),{lat,lng,r});cfg={...cfg,lat,lng,r};$('#sv').textContent='Сохранено · радиус '+r+' м ✅'};}
+</script></body></html>
