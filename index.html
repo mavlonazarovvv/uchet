@@ -2,22 +2,75 @@
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Учёт посещаемости</title>
 <style>
-:root{--bg:#eef0f3;--card:#fff;--bd:#d3d8df;--tx:#161b22;--mu:#5a6573;--ac:#1f3a5f;--ok:#1b7a4d;--no:#b42318}
-@media(prefers-color-scheme:dark){:root{--bg:#10151c;--card:#19212b;--bd:#2b3644;--tx:#e8edf3;--mu:#97a3b3;--ac:#5b8fd6;--ok:#3ecf8e;--no:#f87171}}
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
-.w{max-width:860px;margin:0 auto;padding:16px}.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:18px;margin-bottom:14px}
-h1,h3{margin:0 0 10px}h1{font-size:1.4rem}h3{font-size:1rem}.mu{color:var(--mu);font-size:.88rem}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-input,select{width:100%;padding:10px 12px;margin:5px 0;border:1px solid var(--bd);border-radius:6px;background:var(--card);color:var(--tx);font:inherit}
-button{font:inherit;font-weight:500;cursor:pointer;border:1px solid var(--ac);border-radius:6px;padding:9px 16px;background:var(--ac);color:#fff}
-.g{background:transparent;color:var(--tx);border-color:var(--bd)}
-.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
-.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}.tabs a{cursor:pointer;padding:8px 14px;border:1px solid var(--bd);border-radius:6px}.tabs a.on{background:var(--ac);color:#fff;border-color:var(--ac)}
-.st{font-size:1.5rem;font-weight:600;margin:4px 0}.in{color:var(--ok)}.out{color:var(--no)}.err{color:var(--no)}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mu);font-weight:500;font-size:.85rem}
-.x{overflow-x:auto}.av{width:42px;height:42px;border-radius:50%;object-fit:cover;flex:none;background:var(--bd)}
-.ph{display:inline-flex;align-items:center;justify-content:center;font-weight:600;color:var(--mu)}.who{display:flex;align-items:center;gap:10px}
-.chk{display:flex;gap:8px;margin:8px 0}.chk input{width:auto;margin:3px 0 0}
+
+:root{
+  color-scheme:light;
+  --bg:#f3f6fb;--card:#ffffff;--bd:#e5eaf2;--tx:#172033;--mu:#718096;
+  --ac:#536dfe;--ac2:#4055df;--ok:#15966a;--no:#e05260;
+  --shadow:0 12px 34px rgba(29,48,86,.07);--soft:#eef1ff;
+}
+@media(prefers-color-scheme:dark){
+ :root{color-scheme:dark;--bg:#0c1220;--card:#151e2e;--bd:#26334a;--tx:#edf2ff;--mu:#9ba9c0;
+ --ac:#8294ff;--ac2:#9aa8ff;--ok:#48d5a0;--no:#ff7c87;--shadow:0 12px 34px rgba(0,0,0,.22);--soft:#252d4d}
+}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+ background:radial-gradient(ellipse at 10% 0%,rgba(83,109,254,.10),transparent 34%),var(--bg);color:var(--tx)}
+.w{max-width:1120px;margin:0 auto;padding:28px 20px 48px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:24px;margin-bottom:18px;box-shadow:var(--shadow)}
+h1,h3{margin:0 0 12px;letter-spacing:-.025em}
+h1{font-size:clamp(1.5rem,4vw,2rem);font-weight:800;line-height:1.2}
+h3{font-size:1.05rem;font-weight:750}
+.mu{color:var(--mu);font-size:.9rem}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+input,select{width:100%;padding:13px 15px;margin:6px 0;border:1px solid var(--bd);border-radius:12px;
+ background:var(--card);color:var(--tx);font:inherit;outline:none;transition:border-color .2s,box-shadow .2s}
+input:focus,select:focus{border-color:var(--ac);box-shadow:0 0 0 4px color-mix(in srgb,var(--ac) 15%,transparent)}
+input[type=file]{padding:10px}
+button{font:inherit;font-weight:700;cursor:pointer;border:1px solid var(--ac);border-radius:12px;padding:12px 18px;
+ background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;box-shadow:0 7px 16px color-mix(in srgb,var(--ac) 22%,transparent);
+ transition:transform .18s,filter .18s,box-shadow .18s}
+button:hover{filter:brightness(1.06);transform:translateY(-1px);box-shadow:0 10px 22px color-mix(in srgb,var(--ac) 25%,transparent)}
+button:active{transform:translateY(0)}
+button.g{background:var(--card);color:var(--tx);border-color:var(--bd);box-shadow:none}
+button.g:hover{background:var(--soft);border-color:var(--ac)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:22px;padding:16px 18px;
+ background:var(--card);border:1px solid var(--bd);border-radius:18px;box-shadow:var(--shadow)}
+.top .who b{font-size:1rem}
+.tabs{display:flex;gap:8px;margin:0 0 18px;padding:7px;background:var(--card);border:1px solid var(--bd);border-radius:15px;width:max-content;max-width:100%;flex-wrap:wrap;box-shadow:var(--shadow)}
+.tabs a{cursor:pointer;padding:9px 17px;border:1px solid transparent;border-radius:10px;color:var(--mu);font-weight:650;transition:.2s}
+.tabs a:hover{background:var(--soft);color:var(--ac)}
+.tabs a.on{background:var(--ac);color:#fff;border-color:var(--ac);box-shadow:0 5px 12px color-mix(in srgb,var(--ac) 22%,transparent)}
+.st{font-size:clamp(1.45rem,4vw,1.9rem);font-weight:800;letter-spacing:-.03em;margin:12px 0 5px}
+.in{color:var(--ok);font-weight:700}.out{color:var(--no);font-weight:650}.err{color:var(--no);font-weight:600}
+table{width:100%;border-collapse:separate;border-spacing:0}
+th,td{text-align:left;padding:13px 12px;border-bottom:1px solid var(--bd);vertical-align:middle}
+th{color:var(--mu);font-weight:700;font-size:.78rem;text-transform:uppercase;letter-spacing:.045em;background:color-mix(in srgb,var(--bg) 65%,var(--card))}
+th:first-child{border-radius:9px 0 0 9px}th:last-child{border-radius:0 9px 9px 0}
+tbody tr:hover td{background:color-mix(in srgb,var(--soft) 45%,var(--card))}
+tr:last-child td{border-bottom:0}
+.x{overflow-x:auto;border-radius:12px}
+.av{width:46px;height:46px;border-radius:15px;object-fit:cover;flex:none;background:var(--soft);border:2px solid var(--bd)}
+.ph{display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:var(--ac);font-size:1.05rem}
+.who{display:flex;align-items:center;gap:12px}
+.chk{display:flex;gap:10px;margin:14px 0;align-items:flex-start;line-height:1.45}
+.chk input{width:18px;height:18px;flex:none;margin:3px 0 0;accent-color:var(--ac)}
+a{color:var(--ac);font-weight:650;text-decoration:none}
+a:hover{text-decoration:underline}
+#main>.card:first-child{border-top:3px solid var(--ac)}
+#st.in{display:inline-flex;align-items:center;gap:9px}
+#st.in:before{content:"";width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 5px color-mix(in srgb,var(--ok) 13%,transparent)}
+#st.out:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--no);margin-right:9px}
+@media(max-width:640px){
+ .w{padding:14px 12px 32px}.card{padding:18px;border-radius:16px;margin-bottom:13px}
+ .top{padding:12px;border-radius:15px}.top .av{width:40px;height:40px}
+ .row{grid-template-columns:1fr;gap:5px}
+ .tabs{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:5px}
+ .tabs a{text-align:center;padding:9px 5px;font-size:.88rem}
+ th,td{padding:11px 9px;font-size:.88rem}
+ button{padding:12px 14px}
+}
+
 </style></head><body><div class="w" id="app"><p class="mu">Загрузка…</p></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -48,7 +101,7 @@ let me=null,cfg=null,busy=false,wid=null,iv=null,tick=null;
 
 /* ---------- вход и регистрация ---------- */
 function authView(reg=false,msg=''){
- app.innerHTML=`<div class="card" style="max-width:420px;margin:40px auto"><h1>Учёт посещаемости</h1>
+ app.innerHTML=`<div class="card" style="max-width:460px;margin:clamp(24px,8vh,76px) auto"><div style="width:54px;height:54px;border-radius:17px;background:var(--soft);display:grid;place-items:center;color:var(--ac);font-size:25px;margin-bottom:18px">✓</div><h1>Учёт посещаемости</h1>
  <p class="mu">Приход и уход отмечаются автоматически по геолокации.</p>
  ${reg?`<input id="ln" placeholder="Фамилия"><input id="fn" placeholder="Имя"><input id="ps" placeholder="Должность или группа">
  <label class="mu">Фото лица (откроется камера)<input id="ph" type="file" accept="image/*" capture="user"></label>`:''}
